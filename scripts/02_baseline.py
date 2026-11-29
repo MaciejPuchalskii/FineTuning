@@ -1,6 +1,6 @@
 """Lesson 2: evaluate a causal language model before fine-tuning.
 
-Set MODEL_ID and other settings in .env (see .env.example).
+Set MODEL_ID in .env (see .env.example); other settings are constants below.
 
 Run the full evaluation with:
     uv run --env-file .env scripts/02_baseline.py
@@ -18,11 +18,12 @@ import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DTYPES = {
-    "bfloat16": torch.bfloat16,
-    "float16": torch.float16,
-    "float32": torch.float32,
-}
+EVAL_FILE = PROJECT_ROOT / "data" / "eval_pl.jsonl"
+RESULTS_DIR = PROJECT_ROOT / "results"
+
+# Kept constant so every model and machine is evaluated the same way.
+DTYPE = torch.bfloat16
+MAX_NEW_TOKENS = 512
 
 
 def extract_prediction(text: str) -> str | None:
@@ -53,30 +54,12 @@ def main() -> None:
     model_id = os.getenv("MODEL_ID", "").strip()
     if not model_id:
         parser.error("Set MODEL_ID in .env and run with 'uv run --env-file .env'.")
-    dtype_name = os.getenv("MODEL_DTYPE", "bfloat16")
-    if dtype_name not in DTYPES:
-        parser.error(f"MODEL_DTYPE must be one of: {', '.join(DTYPES)}.")
-    try:
-        max_new_tokens = int(os.getenv("MAX_NEW_TOKENS", "512"))
-        if max_new_tokens < 1:
-            raise ValueError
-    except ValueError:
-        parser.error("MAX_NEW_TOKENS must be a positive integer.")
     if args.limit is not None and args.limit < 1:
         parser.error("--limit must be a positive integer.")
+    if not EVAL_FILE.is_file():
+        parser.error(f"{EVAL_FILE} not found. Run scripts/01_prepare_data.py first.")
 
-    eval_setting = os.getenv("EVAL_FILE", "data/eval_pl.jsonl")
-    results_setting = os.getenv("RESULTS_DIR", "results")
-    if not eval_setting.strip() or not results_setting.strip():
-        parser.error("EVAL_FILE and RESULTS_DIR must not be empty.")
-    eval_file = PROJECT_ROOT / Path(eval_setting).expanduser()
-    results_dir = PROJECT_ROOT / Path(results_setting).expanduser()
-    if not eval_file.is_file():
-        parser.error(f"EVAL_FILE not found: {eval_file}. Run scripts/01_prepare_data.py if needed.")
-    if results_dir.exists() and not results_dir.is_dir():
-        parser.error(f"RESULTS_DIR is not a directory: {results_dir}.")
-
-    eval_rows = read_jsonl(eval_file)
+    eval_rows = read_jsonl(EVAL_FILE)
     if args.limit is not None:
         eval_rows = eval_rows[:args.limit]
     if not eval_rows:
@@ -84,17 +67,17 @@ def main() -> None:
 
     if not torch.cuda.is_available():
         raise RuntimeError("CUDA is unavailable; this lesson expects an NVIDIA GPU.")
-    if dtype_name == "bfloat16" and not torch.cuda.is_bf16_supported():
-        raise RuntimeError("This GPU does not support bfloat16. Set MODEL_DTYPE=float16.")
+    if not torch.cuda.is_bf16_supported():
+        raise RuntimeError("This GPU does not support bfloat16.")
     device = torch.device("cuda", torch.cuda.current_device())
 
     run_timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S.%fZ")
-    print(f"Loading {model_id} in {dtype_name} on {device}...")
+    print(f"Loading {model_id} on {device}...")
     load_start = time.perf_counter()
     tokenizer = AutoTokenizer.from_pretrained(model_id)
     model = AutoModelForCausalLM.from_pretrained(
         model_id,
-        dtype=DTYPES[dtype_name],
+        dtype=DTYPE,
         device_map={"": device},
     )
     model.eval()
@@ -138,7 +121,7 @@ def main() -> None:
         with torch.inference_mode():
             output_ids = model.generate(
                 **inputs,
-                max_new_tokens=max_new_tokens,
+                max_new_tokens=MAX_NEW_TOKENS,
                 do_sample=False,
                 num_beams=1,
                 num_return_sequences=1,
@@ -175,7 +158,7 @@ def main() -> None:
     eval_seconds = time.perf_counter() - eval_start
     model_slug = re.sub(r"[^a-zA-Z0-9._-]+", "-", model_id).strip(".-")[:100] or "model"
     run_kind = "smoke" if args.limit is not None else "full"
-    run_dir = results_dir / f"baseline_{model_slug}_{run_kind}_{run_timestamp}"
+    run_dir = RESULTS_DIR / f"baseline_{model_slug}_{run_kind}_{run_timestamp}"
     run_dir.mkdir(parents=True, exist_ok=False)
     output_path = run_dir / "predictions.jsonl"
     with output_path.open("w", encoding="utf-8") as f:
@@ -184,10 +167,10 @@ def main() -> None:
 
     summary = {
         "model": model_id,
-        "dtype": dtype_name,
+        "dtype": str(DTYPE).removeprefix("torch."),
         "gpu": torch.cuda.get_device_name(device),
-        "max_new_tokens": max_new_tokens,
-        "eval_file": display_path(eval_file),
+        "max_new_tokens": MAX_NEW_TOKENS,
+        "eval_file": display_path(EVAL_FILE),
         "prompt_format": "chat" if chat_template is not None else "plain",
         "examples": len(eval_rows),
         "correct": correct_count,
