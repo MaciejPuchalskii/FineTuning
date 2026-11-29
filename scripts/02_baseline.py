@@ -17,6 +17,8 @@ from pathlib import Path
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
+from finetuning.answers import extract_prediction
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 EVAL_FILE = PROJECT_ROOT / "data" / "eval_pl.jsonl"
 RESULTS_DIR = PROJECT_ROOT / "results"
@@ -24,12 +26,6 @@ RESULTS_DIR = PROJECT_ROOT / "results"
 # Kept constant so every model and machine is evaluated the same way.
 DTYPE = torch.bfloat16
 MAX_NEW_TOKENS = 512
-
-
-def extract_prediction(text: str) -> str | None:
-    """Return the final numeric answer from a generated response."""
-    matches = re.findall(r"-?(?:\d{1,3}(?:,\d{3})+|\d+)", text)
-    return matches[-1].replace(",", "") if matches else None
 
 
 def read_jsonl(path: Path) -> list[dict]:
