@@ -13,10 +13,10 @@ Modele: rodzina **Bielik v3** (SpeakLeash): 1.5B → 4.5B → 7B (Minitron) → 
 ## Szybki start
 
 ```bash
-uv sync                                  # środowisko (Python 3.12, torch, transformers, trl, peft)
-uv run hf auth login                     # token z https://huggingface.co/settings/tokens
-uv run scripts/00_check_env.py           # GPU, wersje, dostęp do modelu
-uv run scripts/01_prepare_data.py        # dane -> data/
+uv sync                                  # Set up the environment (Python 3.12, torch, transformers, trl, peft)
+uv run hf auth login                     # Use a token from https://huggingface.co/settings/tokens
+uv run scripts/00_check_env.py           # Check the GPU, package versions, and model access
+uv run scripts/01_prepare_data.py        # Prepare datasets under data/
 ```
 
 ## Dane

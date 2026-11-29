@@ -1,6 +1,6 @@
-"""Sprawdzenie środowiska.
+"""Check whether the environment is ready.
 
-Uruchom:  uv run scripts/00_check_env.py
+Run:  uv run scripts/00_check_env.py
 """
 
 import platform

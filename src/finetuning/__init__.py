@@ -1,1 +1,1 @@
-"""Wspólne narzędzia do eksperymentów fine-tuningu."""
+"""Shared utilities for fine-tuning experiments."""
